@@ -38,6 +38,8 @@ import {
   requiresParentDetails,
 } from "@/lib/admission";
 import { StudentEnrolledClasses } from "@/components/StudentEnrolledClasses";
+import { StudentStatusActions } from "@/components/students/StudentStatusActions";
+import { StudentDeactivationNotice } from "@/components/students/StudentDeactivationNotice";
 
 const StudentDetailPage = () => {
   const { user } = useAuth();
@@ -189,7 +191,7 @@ const StudentDetailPage = () => {
     <ProtectedRoute>
       <div className="flex flex-col h-full">
         {/* Header */}
-        <header className="flex items-center justify-between gap-4 p-6 border-b bg-white">
+        <header className="flex flex-wrap items-center justify-between gap-4 p-6 border-b bg-white">
           <div className="flex items-center gap-4">
             <button
               onClick={() => router.back()}
@@ -206,18 +208,23 @@ const StudentDetailPage = () => {
               </p>
             </div>
           </div>
-          <button
-            onClick={openEditProfileModal}
-            className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
-          >
-            <Pencil className="h-4 w-4" />
-            Edit Profile
-          </button>
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <StudentStatusActions student={student} />
+            <button
+              onClick={openEditProfileModal}
+              className="flex items-center gap-2 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+            >
+              <Pencil className="h-4 w-4" />
+              Edit Profile
+            </button>
+          </div>
         </header>
 
         {/* Main Content */}
         <main className="flex-1 overflow-auto p-6 bg-gray-50">
           <div className="max-w-4xl mx-auto space-y-6">
+            <StudentDeactivationNotice student={student} />
+
             {/* Student Profile Card */}
             <div className="bg-white rounded-lg shadow-sm border">
               <div className="p-6">

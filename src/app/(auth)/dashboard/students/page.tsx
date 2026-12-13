@@ -64,6 +64,17 @@ const FEE_PROFILE_STATUS_STYLES: Record<
   },
 };
 
+type StatusFilter = "all" | "active" | "inactive";
+
+const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
+  { value: "all", label: "All students" },
+  { value: "active", label: "Active" },
+  { value: "inactive", label: "Inactive" },
+];
+
+const statusFilterToIsActive = (filter: StatusFilter): boolean | undefined =>
+  filter === "all" ? undefined : filter === "active";
+
 const StudentsPage = () => {
   const { openModal, closeModal } = useModalContext();
   const queryClient = useQueryClient();
@@ -74,6 +85,8 @@ const StudentsPage = () => {
   const [selectedBranch, setSelectedBranch] = useState<StudentBranch | null>(
     null,
   );
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
+  const isActiveFilter = statusFilterToIsActive(statusFilter);
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const allowedBranches = useMemo(() => {
@@ -102,6 +115,7 @@ const StudentsPage = () => {
     enabled: !searchQuery.trim(),
     pageSize: PAGE_SIZE,
     ...(selectedBranch ? { branch: selectedBranch } : {}),
+    ...(isActiveFilter != null ? { isActive: isActiveFilter } : {}),
   });
 
   // Search (when search query is set)
@@ -110,12 +124,18 @@ const StudentsPage = () => {
     isLoading: isSearching,
     error: searchError,
   } = useQuery<UserResponse>({
-    queryKey: ["students", "search", searchQuery, selectedBranch ?? null],
+    queryKey: [
+      "students",
+      "search",
+      searchQuery,
+      selectedBranch ?? null,
+      isActiveFilter ?? null,
+    ],
     queryFn: () =>
-      searchStudents(
-        searchQuery.trim(),
-        selectedBranch ? { branch: selectedBranch } : undefined,
-      ),
+      searchStudents(searchQuery.trim(), {
+        ...(selectedBranch ? { branch: selectedBranch } : {}),
+        ...(isActiveFilter != null ? { isActive: isActiveFilter } : {}),
+      }),
     enabled: searchQuery.trim().length > 0,
   });
 
@@ -287,6 +307,26 @@ const StudentsPage = () => {
                 </button>
               )}
             </div>
+            <div className="mt-4 flex flex-wrap items-center gap-2">
+              <label
+                htmlFor="student-status-filter"
+                className="text-sm font-medium text-gray-700"
+              >
+                Status
+              </label>
+              <select
+                id="student-status-filter"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+              >
+                {STATUS_FILTER_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </div>
             {(searchQuery || selectedBranch) && (
               <div className="mt-3 text-sm text-gray-600">
                 {selectedBranch ? (
@@ -376,11 +416,12 @@ const StudentsPage = () => {
                           ? `No students found in Branch ${selectedBranch}`
                           : "Get started by adding your first student"}
                   </p>
-                  {(searchQuery || selectedBranch) && (
+                  {(searchQuery || selectedBranch || statusFilter !== "all") && (
                     <button
                       onClick={() => {
                         handleClearSearch();
                         setSelectedBranch(null);
+                        setStatusFilter("all");
                       }}
                       className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                     >
@@ -416,7 +457,7 @@ const StudentsPage = () => {
                         <tr
                           key={student.id}
                           onClick={() => handleViewClick(student)}
-                          className={`${statusStyle?.row ?? "hover:bg-gray-50"} cursor-pointer`}
+                          className={`${statusStyle?.row ?? "hover:bg-gray-50"} cursor-pointer ${student.isActive ? "" : "opacity-60"}`}
                         >
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="flex items-center">
@@ -434,6 +475,11 @@ const StudentsPage = () => {
                               </div>
                               <div className="ml-4 flex items-center gap-2">
                                 <span>{student.name}</span>
+                                {!student.isActive ? (
+                                  <span className="rounded-full bg-gray-200 px-2 py-0.5 text-xs font-medium text-gray-700">
+                                    Inactive
+                                  </span>
+                                ) : null}
                                 {statusStyle ? (
                                   <span
                                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle.badge}`}
