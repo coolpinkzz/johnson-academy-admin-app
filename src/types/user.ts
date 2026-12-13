@@ -92,6 +92,10 @@ export interface User {
   isEmailVerified: boolean;
   subjects: string[];
   isActive: boolean;
+  /** Set while the account is deactivated. `deactivatedBy` is populated on the student profile response. */
+  deactivatedAt?: string;
+  deactivatedBy?: { id: string; name: string } | string;
+  deactivationReason?: string;
   isCompleteProfile?: boolean;
   classes: Class[];
   /** Populated on student list and student profile responses. */

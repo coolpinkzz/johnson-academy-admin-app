@@ -19,6 +19,8 @@ export interface GetStudentsParams {
   branch?: StudentBranch;
   sortBy?: string;
   role?: string;
+  /** Omit for all students. */
+  isActive?: boolean;
 }
 
 function buildStudentsSearchParams(params?: GetStudentsParams): URLSearchParams {
@@ -31,6 +33,8 @@ function buildStudentsSearchParams(params?: GetStudentsParams): URLSearchParams 
   if (params?.rollNumber) searchParams.set("rollNumber", params.rollNumber);
   if (params?.branch) searchParams.set("branch", params.branch);
   if (params?.sortBy) searchParams.set("sortBy", params.sortBy);
+  if (params?.isActive != null)
+    searchParams.set("isActive", String(params.isActive));
 
   return searchParams;
 }
@@ -110,16 +114,27 @@ export const useStudentsInfiniteQuery = (options?: {
   enabled?: boolean;
   pageSize?: number;
   branch?: StudentBranch;
+  isActive?: boolean;
 }) => {
-  const { enabled = true, pageSize = PAGE_SIZE, branch } = options ?? {};
+  const {
+    enabled = true,
+    pageSize = PAGE_SIZE,
+    branch,
+    isActive,
+  } = options ?? {};
 
   return useInfiniteQuery<UserResponse>({
-    queryKey: ["students", "list", { pageSize, branch: branch ?? null }],
+    queryKey: [
+      "students",
+      "list",
+      { pageSize, branch: branch ?? null, isActive: isActive ?? null },
+    ],
     queryFn: ({ pageParam }) =>
       getStudents({
         page: pageParam as number,
         limit: pageSize,
         ...(branch ? { branch } : {}),
+        ...(isActive != null ? { isActive } : {}),
       }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
@@ -130,7 +145,10 @@ export const useStudentsInfiniteQuery = (options?: {
 
 export const searchStudents = async (
   query: string,
-  params?: Pick<GetStudentsParams, "branch" | "page" | "limit" | "sortBy">,
+  params?: Pick<
+    GetStudentsParams,
+    "branch" | "page" | "limit" | "sortBy" | "isActive"
+  >,
 ): Promise<UserResponse> => {
   const trimmed = query.trim();
   const searchFilter = trimmed
@@ -155,6 +173,45 @@ export const deleteStudent = async (userId: string) => {
   });
 
   return response;
+};
+
+/**
+ * Deactivate a student: ends their sessions and hides them from teacher rosters.
+ * All academic and fee data is kept. The reason is optional.
+ */
+export const deactivateStudent = async (
+  studentId: string,
+  reason?: string,
+): Promise<User> => {
+  const trimmedReason = reason?.trim();
+  const response: ServerResponse<User> = await client(
+    `/users/${studentId}/deactivate`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${AuthService.getAccessToken()}`,
+      },
+      data: trimmedReason ? { reason: trimmedReason } : {},
+    },
+  );
+
+  return response as unknown as User;
+};
+
+/** Reactivate a previously deactivated student. */
+export const activateStudent = async (studentId: string): Promise<User> => {
+  const response: ServerResponse<User> = await client(
+    `/users/${studentId}/activate`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${AuthService.getAccessToken()}`,
+      },
+      data: {},
+    },
+  );
+
+  return response as unknown as User;
 };
 
 // Get students for a specific class

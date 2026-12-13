@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import Link from "next/link";
 import { ArrowRightLeft, User as UserIcon, Trash2 } from "lucide-react";
 import {
   IStudentInClass,
@@ -126,25 +127,32 @@ export function ViewStudentsInClassModal({
                 key={group.studentId}
                 className="py-3 flex items-center gap-3"
               >
-                <div className="flex-shrink-0 w-10 h-10 rounded-full bg-gray-200 overflow-hidden flex items-center justify-center">
-                  {group.profilePicture ? (
-                    <img
-                      src={group.profilePicture}
-                      alt={group.name}
-                      className="w-full h-full object-cover"
-                    />
-                  ) : (
-                    <UserIcon className="h-5 w-5 text-gray-500" />
-                  )}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="text-sm font-medium text-gray-900 truncate">
-                    {group.name}
-                  </p>
-                  <p className="text-xs text-gray-500">
-                    {group.courseNames.join(", ") || "No courses"}
-                  </p>
-                </div>
+                <Link
+                  href={`/dashboard/students/${group.studentId}`}
+                  onClick={() => closeModal()}
+                  aria-label={`Open profile of ${group.name}`}
+                  className="flex min-w-0 flex-1 items-center gap-3 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500 group"
+                >
+                  <span className="flex-shrink-0 w-10 h-10 rounded-full bg-gray-200 overflow-hidden flex items-center justify-center">
+                    {group.profilePicture ? (
+                      <img
+                        src={group.profilePicture}
+                        alt=""
+                        className="w-full h-full object-cover"
+                      />
+                    ) : (
+                      <UserIcon className="h-5 w-5 text-gray-500" />
+                    )}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-gray-900 truncate group-hover:text-blue-600 group-hover:underline">
+                      {group.name}
+                    </span>
+                    <span className="block text-xs text-gray-500">
+                      {group.courseNames.join(", ") || "No courses"}
+                    </span>
+                  </span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => handleMove(group)}
