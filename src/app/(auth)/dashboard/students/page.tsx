@@ -6,15 +6,15 @@ import { useModalContext } from "@/contexts/ModalContext";
 import { UserResponse } from "@/types/user";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Plus, Search, Trash2, Eye } from "lucide-react";
-import React, { useState, useEffect, useRef, useMemo } from "react";
+import React, { Suspense, useState, useEffect, useRef, useMemo } from "react";
 import { useRouter } from "next/navigation";
 import { User } from "@/types/user";
 import {
   deleteStudent,
   searchStudents,
+  useStudentCounts,
   useStudentsInfiniteQuery,
   STUDENT_BRANCHES,
-  type StudentBranch,
 } from "@/services/student";
 import { StudentForm } from "@/components/modal";
 import { AddStudentStepper } from "@/components/modal/AddStudentStepper";
@@ -26,67 +26,38 @@ import Image from "next/image";
 import avatarImage from "@/assets/avatar.png";
 import { PAGE_SIZE } from "@/constant";
 import { toast } from "react-toastify";
-import { type FeeProfileStatus } from "@/lib/fees";
+import { StudentFilters } from "@/components/students/StudentFilters";
+import { useDebouncedValue } from "@/hooks/use-debounced-value";
+import { useStudentFilters } from "@/hooks/use-student-filters";
+import {
+  ACCOUNT_STATUS_LABELS,
+  FEE_PROFILE_STATUS_LABELS,
+  FEE_PROFILE_STATUS_STYLES,
+  accountStatusToIsActive,
+} from "@/lib/student-filters";
 
-const FEE_PROFILE_STATUS_STYLES: Record<
-  FeeProfileStatus,
-  { row: string; avatar: string; badge: string; label: string }
-> = {
-  expired: {
-    row: "bg-red-50 hover:bg-red-100",
-    avatar: "ring-red-500",
-    badge: "bg-red-100 text-red-800",
-    label: "Expired",
-  },
-  expiring: {
-    row: "bg-yellow-50 hover:bg-yellow-100",
-    avatar: "ring-yellow-500",
-    badge: "bg-yellow-100 text-yellow-800",
-    label: "Ending soon",
-  },
-  active: {
-    row: "bg-green-50 hover:bg-green-100",
-    avatar: "ring-green-500",
-    badge: "bg-green-100 text-green-800",
-    label: "Active",
-  },
-  upcoming: {
-    row: "bg-green-50 hover:bg-green-100",
-    avatar: "ring-green-500",
-    badge: "bg-green-100 text-green-800",
-    label: "Upcoming",
-  },
-  none: {
-    row: "hover:bg-gray-50",
-    avatar: "ring-gray-200",
-    badge: "bg-gray-100 text-gray-600",
-    label: "No fee package",
-  },
-};
-
-type StatusFilter = "all" | "active" | "inactive";
-
-const STATUS_FILTER_OPTIONS: { value: StatusFilter; label: string }[] = [
-  { value: "all", label: "All students" },
-  { value: "active", label: "Active" },
-  { value: "inactive", label: "Inactive" },
-];
-
-const statusFilterToIsActive = (filter: StatusFilter): boolean | undefined =>
-  filter === "all" ? undefined : filter === "active";
-
-const StudentsPage = () => {
+const StudentsPageContent = () => {
   const { openModal, closeModal } = useModalContext();
   const queryClient = useQueryClient();
   const router = useRouter();
   const { user: currentUser } = useAuth();
   const [isDeleting, setIsDeleting] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState<string>("");
-  const [selectedBranch, setSelectedBranch] = useState<StudentBranch | null>(
-    null,
-  );
-  const [statusFilter, setStatusFilter] = useState<StatusFilter>("all");
-  const isActiveFilter = statusFilterToIsActive(statusFilter);
+  const {
+    branch: selectedBranch,
+    accountStatus: statusFilter,
+    feeStatus: feeStatusParam,
+    setBranch: setSelectedBranch,
+    setAccountStatus: setStatusFilter,
+    setFeeStatus,
+    clearFilters,
+  } = useStudentFilters();
+  const canFilterByFee = canManageStudentFees(currentUser?.role);
+  const feeStatusFilter = canFilterByFee ? feeStatusParam : null;
+  const isActiveFilter = accountStatusToIsActive(statusFilter);
+  // Search + counts + list all follow the debounced text so they stay in sync.
+  const debouncedSearch = useDebouncedValue(searchQuery, 300);
+  const activeSearch = debouncedSearch.trim();
   const loadMoreRef = useRef<HTMLDivElement>(null);
 
   const allowedBranches = useMemo(() => {
@@ -101,7 +72,7 @@ const StudentsPage = () => {
     if (selectedBranch && !allowedBranches.includes(selectedBranch)) {
       setSelectedBranch(null);
     }
-  }, [allowedBranches, selectedBranch]);
+  }, [allowedBranches, selectedBranch, setSelectedBranch]);
 
   // Paginated list (when not searching)
   const {
@@ -112,10 +83,18 @@ const StudentsPage = () => {
     hasNextPage,
     isFetchingNextPage,
   } = useStudentsInfiniteQuery({
-    enabled: !searchQuery.trim(),
+    enabled: !activeSearch,
     pageSize: PAGE_SIZE,
     ...(selectedBranch ? { branch: selectedBranch } : {}),
     ...(isActiveFilter != null ? { isActive: isActiveFilter } : {}),
+    ...(feeStatusFilter ? { feeStatus: feeStatusFilter } : {}),
+  });
+
+  const { data: counts } = useStudentCounts({
+    search: activeSearch,
+    ...(selectedBranch ? { branch: selectedBranch } : {}),
+    ...(isActiveFilter != null ? { isActive: isActiveFilter } : {}),
+    ...(feeStatusFilter ? { feeStatus: feeStatusFilter } : {}),
   });
 
   // Search (when search query is set)
@@ -127,19 +106,21 @@ const StudentsPage = () => {
     queryKey: [
       "students",
       "search",
-      searchQuery,
+      activeSearch,
       selectedBranch ?? null,
       isActiveFilter ?? null,
+      feeStatusFilter ?? null,
     ],
     queryFn: () =>
-      searchStudents(searchQuery.trim(), {
+      searchStudents(activeSearch, {
         ...(selectedBranch ? { branch: selectedBranch } : {}),
         ...(isActiveFilter != null ? { isActive: isActiveFilter } : {}),
+        ...(feeStatusFilter ? { feeStatus: feeStatusFilter } : {}),
       }),
-    enabled: searchQuery.trim().length > 0,
+    enabled: activeSearch.length > 0,
   });
 
-  const isSearchMode = searchQuery.trim().length > 0;
+  const isSearchMode = activeSearch.length > 0;
   const students: UserResponse | undefined = isSearchMode
     ? searchData
     : infiniteData
@@ -157,6 +138,13 @@ const StudentsPage = () => {
   const filteredResultCount = isSearchMode
     ? searchData?.totalResults
     : infiniteData?.pages?.[0]?.totalResults;
+
+  const activeFilterLabels = [
+    selectedBranch ? `Branch ${selectedBranch}` : null,
+    statusFilter !== "all" ? `${ACCOUNT_STATUS_LABELS[statusFilter]} accounts` : null,
+    feeStatusFilter ? FEE_PROFILE_STATUS_LABELS[feeStatusFilter] : null,
+  ].filter((label): label is string => label !== null);
+  const hasActiveFilters = activeFilterLabels.length > 0;
 
   // Infinite scroll: fetch next page when sentinel is in view
   useEffect(() => {
@@ -269,6 +257,7 @@ const StudentsPage = () => {
         {/* Main Content Area */}
         <main className="flex-1 overflow-auto p-6 bg-gray-50">
           <StudentBranchCountCards
+            counts={counts}
             selectedBranch={selectedBranch}
             onBranchChange={setSelectedBranch}
             className="mb-6"
@@ -307,46 +296,41 @@ const StudentsPage = () => {
                 </button>
               )}
             </div>
-            <div className="mt-4 flex flex-wrap items-center gap-2">
-              <label
-                htmlFor="student-status-filter"
-                className="text-sm font-medium text-gray-700"
+            <StudentFilters
+              className="mt-4"
+              counts={counts}
+              accountStatus={statusFilter}
+              onAccountStatusChange={setStatusFilter}
+              feeStatus={feeStatusFilter}
+              onFeeStatusChange={setFeeStatus}
+              showFeeFilter={canFilterByFee}
+            />
+            {hasActiveFilters || activeSearch ? (
+              <p
+                className="mt-4 text-sm text-gray-600"
+                aria-live="polite"
               >
-                Status
-              </label>
-              <select
-                id="student-status-filter"
-                value={statusFilter}
-                onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
-                className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {STATUS_FILTER_OPTIONS.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {option.label}
-                  </option>
+                Showing{" "}
+                <span className="font-semibold">
+                  {typeof filteredResultCount === "number"
+                    ? filteredResultCount
+                    : "…"}{" "}
+                  {filteredResultCount === 1 ? "student" : "students"}
+                </span>
+                {activeFilterLabels.map((label) => (
+                  <React.Fragment key={label}>
+                    {" · "}
+                    <span className="font-semibold">{label}</span>
+                  </React.Fragment>
                 ))}
-              </select>
-            </div>
-            {(searchQuery || selectedBranch) && (
-              <div className="mt-3 text-sm text-gray-600">
-                {selectedBranch ? (
+                {activeSearch ? (
                   <>
-                    Showing{" "}
-                    <span className="font-semibold">Branch {selectedBranch}</span>
-                    {typeof filteredResultCount === "number"
-                      ? ` (${filteredResultCount})`
-                      : ""}
+                    {" · "}Searching for:{" "}
+                    <span className="font-semibold">{activeSearch}</span>
                   </>
                 ) : null}
-                {searchQuery && selectedBranch ? " · " : null}
-                {searchQuery ? (
-                  <>
-                    Searching for:{" "}
-                    <span className="font-semibold">{searchQuery}</span>
-                  </>
-                ) : null}
-              </div>
-            )}
+              </p>
+            ) : null}
           </div>
 
           {/* Students Table */}
@@ -408,20 +392,23 @@ const StudentsPage = () => {
                     No students found
                   </p>
                   <p className="text-gray-500 mb-3">
-                    {searchQuery && selectedBranch
-                      ? `No student found in Branch ${selectedBranch} matching "${searchQuery}"`
-                      : searchQuery
-                        ? `No student found matching "${searchQuery}"`
-                        : selectedBranch
-                          ? `No students found in Branch ${selectedBranch}`
-                          : "Get started by adding your first student"}
+                    {hasActiveFilters || activeSearch
+                      ? [
+                          "No students match",
+                          activeSearch ? `"${activeSearch}"` : null,
+                          activeFilterLabels.length > 0
+                            ? `with ${activeFilterLabels.join(" · ")}`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" ")
+                      : "Get started by adding your first student"}
                   </p>
-                  {(searchQuery || selectedBranch || statusFilter !== "all") && (
+                  {(searchQuery || hasActiveFilters) && (
                     <button
                       onClick={() => {
                         handleClearSearch();
-                        setSelectedBranch(null);
-                        setStatusFilter("all");
+                        clearFilters();
                       }}
                       className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                     >
@@ -463,7 +450,7 @@ const StudentsPage = () => {
                             <div className="flex items-center">
                               <div
                                 className={`h-10 w-10 rounded-full overflow-hidden shrink-0 ring-2 ring-offset-2 ${statusStyle?.avatar ?? "ring-gray-200"}`}
-                                title={statusStyle?.label}
+                                title={student.feeProfileStatus ? FEE_PROFILE_STATUS_LABELS[student.feeProfileStatus] : undefined}
                               >
                                 <Image
                                   src={student.profilePicture || avatarImage}
@@ -484,7 +471,11 @@ const StudentsPage = () => {
                                   <span
                                     className={`rounded-full px-2 py-0.5 text-xs font-medium ${statusStyle.badge}`}
                                   >
-                                    {statusStyle.label}
+                                    {student.feeProfileStatus
+                                      ? FEE_PROFILE_STATUS_LABELS[
+                                          student.feeProfileStatus
+                                        ]
+                                      : null}
                                   </span>
                                 ) : null}
                               </div>
@@ -572,5 +563,12 @@ const StudentsPage = () => {
     </ProtectedRoute>
   );
 };
+
+const StudentsPage = () => (
+  // useSearchParams (URL-backed filters) needs a Suspense boundary during prerender.
+  <Suspense fallback={null}>
+    <StudentsPageContent />
+  </Suspense>
+);
 
 export default StudentsPage;

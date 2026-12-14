@@ -1,8 +1,18 @@
-import { useInfiniteQuery, useQueries, useQuery } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useInfiniteQuery,
+  useQuery,
+} from "@tanstack/react-query";
 import { ServerResponse } from "@/models/common/client";
 import { client } from "./api-client";
 import { AuthService } from "./auth";
-import { UserResponse, StudentInClass, User } from "@/types/user";
+import {
+  UserResponse,
+  StudentInClass,
+  StudentCounts,
+  User,
+} from "@/types/user";
+import type { FeeProfileStatus } from "@/lib/fees";
 import { StudentProgressResponse } from "@/types/progress";
 import { PAGE_SIZE } from "@/constant";
 import { looksLikeRollNumberSearch } from "@/lib/roll-number";
@@ -21,6 +31,19 @@ export interface GetStudentsParams {
   role?: string;
   /** Omit for all students. */
   isActive?: boolean;
+  /** Fee package status. Omit for all students. Needs fee access on the backend. */
+  feeStatus?: FeeProfileStatus;
+}
+
+/** Roll-number-looking input searches by roll number, anything else by name. */
+function toSearchFilter(
+  query: string,
+): Pick<GetStudentsParams, "name" | "rollNumber"> {
+  const trimmed = query.trim();
+  if (!trimmed) return {};
+  return looksLikeRollNumberSearch(trimmed)
+    ? { rollNumber: trimmed }
+    : { name: trimmed };
 }
 
 function buildStudentsSearchParams(params?: GetStudentsParams): URLSearchParams {
@@ -35,6 +58,7 @@ function buildStudentsSearchParams(params?: GetStudentsParams): URLSearchParams 
   if (params?.sortBy) searchParams.set("sortBy", params.sortBy);
   if (params?.isActive != null)
     searchParams.set("isActive", String(params.isActive));
+  if (params?.feeStatus) searchParams.set("feeStatus", params.feeStatus);
 
   return searchParams;
 }
@@ -70,44 +94,59 @@ export const useStudents = (
   });
 };
 
-/** Lightweight counts for Total + each branch (limit=1, uses totalResults). */
-export const useStudentBranchCounts = (options?: {
-  branches?: StudentBranch[];
-}) => {
-  const branches = options?.branches ?? STUDENT_BRANCHES;
+export type StudentCountsParams = Pick<
+  GetStudentsParams,
+  "name" | "rollNumber" | "branch" | "isActive" | "feeStatus"
+>;
 
-  const queries = useQueries({
-    queries: [
-      {
-        queryKey: ["students", "count", { branch: null, scope: branches }],
-        queryFn: () => getStudents({ page: 1, limit: 1 }),
+export const getStudentCounts = async (
+  params?: StudentCountsParams,
+): Promise<StudentCounts> => {
+  const searchParams = new URLSearchParams();
+  if (params?.name) searchParams.set("name", params.name);
+  if (params?.rollNumber) searchParams.set("rollNumber", params.rollNumber);
+  if (params?.branch) searchParams.set("branch", params.branch);
+  if (params?.isActive != null)
+    searchParams.set("isActive", String(params.isActive));
+  if (params?.feeStatus) searchParams.set("feeStatus", params.feeStatus);
+
+  const query = searchParams.toString();
+  const response: ServerResponse<StudentCounts> = await client(
+    `/users/students/counts${query ? `?${query}` : ""}`,
+    {
+      method: "GET",
+      headers: {
+        Authorization: `Bearer ${AuthService.getAccessToken()}`,
       },
-      ...branches.map((branch) => ({
-        queryKey: ["students", "count", { branch }],
-        queryFn: () => getStudents({ page: 1, limit: 1, branch }),
-      })),
-    ],
-  });
+    },
+  );
 
-  const [totalQuery, ...branchQueries] = queries;
+  return response as unknown as StudentCounts;
+};
 
-  return {
-    total: totalQuery?.data?.totalResults,
-    isLoadingTotal: totalQuery?.isLoading ?? false,
-    branches,
-    byBranch: Object.fromEntries(
-      branches.map((branch, index) => [
-        branch,
-        {
-          count: branchQueries[index]?.data?.totalResults,
-          isLoading: branchQueries[index]?.isLoading ?? false,
-        },
-      ]),
-    ) as Partial<
-      Record<StudentBranch, { count: number | undefined; isLoading: boolean }>
-    >,
-    isLoading: queries.some((query) => query.isLoading),
+/**
+ * Counts for the student filters. Every option's count reflects the other
+ * selected filters and the search text, so it matches what clicking it shows.
+ */
+export const useStudentCounts = (options: {
+  search: string;
+  branch?: StudentBranch;
+  isActive?: boolean;
+  feeStatus?: FeeProfileStatus;
+}) => {
+  const { search, branch, isActive, feeStatus } = options;
+  const params: StudentCountsParams = {
+    ...toSearchFilter(search),
+    ...(branch ? { branch } : {}),
+    ...(isActive != null ? { isActive } : {}),
+    ...(feeStatus ? { feeStatus } : {}),
   };
+
+  return useQuery<StudentCounts>({
+    queryKey: ["students", "counts", params],
+    queryFn: () => getStudentCounts(params),
+    placeholderData: keepPreviousData,
+  });
 };
 
 export const useStudentsInfiniteQuery = (options?: {
@@ -115,19 +154,26 @@ export const useStudentsInfiniteQuery = (options?: {
   pageSize?: number;
   branch?: StudentBranch;
   isActive?: boolean;
+  feeStatus?: FeeProfileStatus;
 }) => {
   const {
     enabled = true,
     pageSize = PAGE_SIZE,
     branch,
     isActive,
+    feeStatus,
   } = options ?? {};
 
   return useInfiniteQuery<UserResponse>({
     queryKey: [
       "students",
       "list",
-      { pageSize, branch: branch ?? null, isActive: isActive ?? null },
+      {
+        pageSize,
+        branch: branch ?? null,
+        isActive: isActive ?? null,
+        feeStatus: feeStatus ?? null,
+      },
     ],
     queryFn: ({ pageParam }) =>
       getStudents({
@@ -135,6 +181,7 @@ export const useStudentsInfiniteQuery = (options?: {
         limit: pageSize,
         ...(branch ? { branch } : {}),
         ...(isActive != null ? { isActive } : {}),
+        ...(feeStatus ? { feeStatus } : {}),
       }),
     initialPageParam: 1,
     getNextPageParam: (lastPage) =>
@@ -147,21 +194,13 @@ export const searchStudents = async (
   query: string,
   params?: Pick<
     GetStudentsParams,
-    "branch" | "page" | "limit" | "sortBy" | "isActive"
+    "branch" | "page" | "limit" | "sortBy" | "isActive" | "feeStatus"
   >,
-): Promise<UserResponse> => {
-  const trimmed = query.trim();
-  const searchFilter = trimmed
-    ? looksLikeRollNumberSearch(trimmed)
-      ? { rollNumber: trimmed }
-      : { name: trimmed }
-    : {};
-
-  return getStudents({
+): Promise<UserResponse> =>
+  getStudents({
     ...params,
-    ...searchFilter,
+    ...toSearchFilter(query),
   });
-};
 
 // delete student
 export const deleteStudent = async (userId: string) => {

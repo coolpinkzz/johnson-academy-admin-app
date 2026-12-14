@@ -1,3 +1,18 @@
+import type { FeeProfileStatus } from "@/lib/fees";
+
+/** Counts behind the student list filters (see GET /users/students/counts). */
+export interface StudentCounts {
+  /** Students matching every selected filter. */
+  total: number;
+  /** Same as `total` but ignoring the branch filter. */
+  totalAllBranches: number;
+  byAccountStatus: { active: number; inactive: number };
+  /** Null when the signed-in role cannot read fee data. */
+  byFeeStatus: Record<FeeProfileStatus, number> | null;
+  /** Keyed by branch id ("1".."4"). Missing keys mean zero. */
+  byBranch: Record<string, number>;
+}
+
 export interface UserResponse {
   results: User[];
   page: number;
@@ -124,7 +139,7 @@ export interface User {
   guardians?: StudentGuardian[];
   isProfileCardComplete?: boolean;
   /** Set on the student list for roles that can read fees. */
-  feeProfileStatus?: "expired" | "expiring" | "active" | "upcoming" | "none";
+  feeProfileStatus?: FeeProfileStatus;
   profilePicture?: string;
   department?: string;
   /** Staff-only: branches whose students this user may access */

@@ -1,11 +1,8 @@
 "use client";
 
 import { StatCountCard, type StatCountTone } from "@/components/StatCountCard";
-import {
-  STUDENT_BRANCHES,
-  useStudentBranchCounts,
-  type StudentBranch,
-} from "@/services/student";
+import { STUDENT_BRANCHES, type StudentBranch } from "@/services/student";
+import type { StudentCounts } from "@/types/user";
 import { useAuth } from "@/services/auth";
 import { cn } from "@/lib/utils";
 import { useMemo } from "react";
@@ -18,6 +15,8 @@ const BRANCH_TONES: Record<StudentBranch, StatCountTone> = {
 };
 
 interface StudentBranchCountCardsProps {
+  /** Filter-aware counts from `useStudentCounts`; undefined while first loading. */
+  counts: StudentCounts | undefined;
   selectedBranch: StudentBranch | null;
   onBranchChange: (branch: StudentBranch | null) => void;
   className?: string;
@@ -38,6 +37,7 @@ function resolveVisibleBranches(
 }
 
 export function StudentBranchCountCards({
+  counts,
   selectedBranch,
   onBranchChange,
   className,
@@ -47,10 +47,6 @@ export function StudentBranchCountCards({
     () => resolveVisibleBranches(user?.role, user?.branchAccess),
     [user?.role, user?.branchAccess],
   );
-
-  const { total, byBranch, isLoadingTotal } = useStudentBranchCounts({
-    branches: visibleBranches,
-  });
 
   const handleSelect = (branch: StudentBranch | null) => {
     if (branch === null) {
@@ -69,8 +65,8 @@ export function StudentBranchCountCards({
     >
       <StatCountCard
         label="Total students"
-        count={total}
-        isLoading={isLoadingTotal}
+        count={counts?.totalAllBranches}
+        isLoading={counts === undefined}
         active={selectedBranch === null}
         tone="blue"
         onClick={() => handleSelect(null)}
@@ -80,8 +76,8 @@ export function StudentBranchCountCards({
         <StatCountCard
           key={branch}
           label={`Branch ${branch}`}
-          count={byBranch[branch]?.count}
-          isLoading={byBranch[branch]?.isLoading ?? false}
+          count={counts ? (counts.byBranch[branch] ?? 0) : undefined}
+          isLoading={counts === undefined}
           active={selectedBranch === branch}
           tone={BRANCH_TONES[branch]}
           onClick={() => handleSelect(branch)}
