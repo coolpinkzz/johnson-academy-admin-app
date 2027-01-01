@@ -1,19 +1,21 @@
 "use client";
 
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { ClipboardCheck, Clock3, Percent, RefreshCw, UserX } from "lucide-react";
-import { useMemo, useState } from "react";
+import { ClipboardCheck, Clock3, Percent, UserX } from "lucide-react";
+import { useMemo } from "react";
 import { getMrtReportingDashboard, reportingErrorMessage } from "@/services/mrtReporting";
 import type { MrtBranchRow, MrtInstrumentRow, MrtTeacherRow } from "@/types/mrtReporting";
-import { formatCount, formatPercent, formatScore, formatSigned, monthLabel } from "./format";
 import {
-  emptyMrtFilters,
-  MrtFilters,
-  toDashboardParams,
-  toFilterOptionParams,
-  type MrtFilterValues,
-} from "./MrtFilters";
+  formatCount,
+  formatPercent,
+  formatScore,
+  formatSigned,
+  monthLabel,
+  sortBySubmissionRate,
+} from "./format";
+import { toDashboardParams, type MrtFilterValues } from "./MrtFilters";
 import { CompletionCell, CountCell, MrtLeaderboard, type LeaderboardColumn } from "./MrtLeaderboard";
+import { MrtPrintHeading, MrtPrintTable } from "./MrtPrintTable";
 
 function metricColumns<
   T extends {
@@ -87,16 +89,8 @@ function metricColumns<
   ];
 }
 
-export function MrtDashboard() {
-  const [filters, setFilters] = useState<MrtFilterValues>(emptyMrtFilters);
+export function MrtDashboard({ filters }: { filters: MrtFilterValues }) {
   const dashboardParams = toDashboardParams(filters);
-  const optionParams = toFilterOptionParams(filters);
-
-  const optionsQuery = useQuery({
-    queryKey: ["mrt-reporting", "dashboard", optionParams],
-    queryFn: () => getMrtReportingDashboard(optionParams),
-    placeholderData: keepPreviousData,
-  });
 
   const dashboardQuery = useQuery({
     queryKey: ["mrt-reporting", "dashboard", dashboardParams],
@@ -116,6 +110,7 @@ export function MrtDashboard() {
       {
         id: "branches",
         header: "Branches",
+        sortValue: (row) => row.branches.map((item) => item.branchName).join(", "),
         render: (row) => row.branches.map((item) => item.branchName).join(", ") || "—",
       },
       ...metricColumns<MrtTeacherRow>(),
@@ -150,46 +145,13 @@ export function MrtDashboard() {
   const summary = data?.summary;
   const comparison = data?.comparison;
   const reportingMonth = data?.filters.monthFrom ?? filters.month;
+  const printTeachers = sortBySubmissionRate(data?.teachers ?? [], (row) => row.teacherName);
+  const printBranches = sortBySubmissionRate(data?.branches ?? [], (row) => row.branchName);
+  const printInstruments = sortBySubmissionRate(data?.instruments ?? [], (row) => row.instrument);
 
   return (
-    <div className="flex min-h-full flex-col">
-      <header className="flex h-16 items-center border-b bg-white px-4 sm:px-6">
-        <div className="flex w-full items-center justify-between gap-4">
-          <div>
-            <h1 className="text-xl font-semibold text-gray-900">MRT Dashboard</h1>
-            <p className="text-sm text-gray-600">
-              Monthly report completion for {monthLabel(reportingMonth)}
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={() => {
-              void optionsQuery.refetch();
-              void dashboardQuery.refetch();
-            }}
-            className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50"
-          >
-            <RefreshCw
-              className={`h-4 w-4 ${optionsQuery.isFetching || dashboardQuery.isFetching ? "animate-spin" : ""}`}
-            />
-            Refresh
-          </button>
-        </div>
-      </header>
-
-      <main className="flex-1 space-y-6 bg-gray-50 p-4 sm:p-6">
-        <MrtFilters
-          values={filters}
-          options={optionsQuery.data?.options}
-          errorMessage={
-            optionsQuery.isError
-              ? reportingErrorMessage(optionsQuery.error, "Unable to load filters.")
-              : undefined
-          }
-          onChange={setFilters}
-          onReset={() => setFilters(emptyMrtFilters())}
-        />
-
+    <>
+    <div className="mrt-screen-only space-y-6">
         {dashboardQuery.isError ? (
           <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
             {reportingErrorMessage(dashboardQuery.error, "Unable to load MRT reporting.")}
@@ -291,8 +253,100 @@ export function MrtDashboard() {
             </ul>
           </details>
         ) : null}
-      </main>
     </div>
+
+    <div className="mrt-print-only mrt-print-root">
+      <div className="mrt-print-content">
+        <MrtPrintHeading
+          title="MRT Dashboard — Overview"
+          description={`Monthly report completion for ${monthLabel(reportingMonth)}.`}
+        />
+        {dashboardQuery.isError ? (
+          <p role="alert">{reportingErrorMessage(dashboardQuery.error, "Unable to load MRT dashboard data.")}</p>
+        ) : (
+          <>
+          <MrtPrintTable
+            title="Summary"
+            rows={[
+              { label: "Expected reports", value: summary ? formatCount(summary.expected) : "—" },
+              { label: "Submitted reports", value: summary ? formatCount(summary.submitted) : "—" },
+              { label: "Absent reports", value: summary ? formatCount(summary.absent) : "—" },
+              { label: "Missing reports", value: summary ? formatCount(summary.missing) : "—" },
+              { label: "Unique eligible students", value: summary ? formatCount(summary.eligibleStudents) : "—" },
+              { label: "Completion", value: formatPercent(summary?.completionPercentage) },
+              ...(comparison
+                ? [{
+                    label: "Month-over-month",
+                    value: `${monthLabel(comparison.month)} vs ${monthLabel(comparison.previousMonth)} · ${formatSigned(comparison.submittedDelta)} submitted`,
+                  }]
+                : []),
+            ]}
+            columns={[
+              { header: "Metric", render: (row) => row.label },
+              { header: "Value", render: (row) => row.value },
+            ]}
+          />
+          <MrtPrintTable
+            title="Teacher performance"
+            rows={printTeachers.map((row, index) => ({ row, rank: index + 1 }))}
+            columns={[
+              { header: "Rank", render: (item) => item.rank },
+              { header: "Teacher", render: (item) => item.row.teacherName },
+              { header: "Branches", render: (item) => item.row.branches.map((branch) => branch.branchName).join(", ") || "—" },
+              { header: "Students", render: (item) => formatCount(item.row.eligibleStudents) },
+              { header: "Expected", render: (item) => formatCount(item.row.expected) },
+              { header: "Submitted", render: (item) => formatCount(item.row.submitted) },
+              { header: "Absent", render: (item) => formatCount(item.row.absent) },
+              { header: "Missing", render: (item) => formatCount(item.row.missing) },
+              { header: "Completion", render: (item) => formatPercent(item.row.completionPercentage) },
+              { header: "Avg. total score", render: (item) => formatScore(item.row.averageTotalScore, 30) },
+              { header: "Avg. score", render: (item) => formatScore(item.row.averageScore, 5) },
+            ]}
+          />
+          <MrtPrintTable
+            title="Branch performance"
+            rows={printBranches.map((row, index) => ({ row, rank: index + 1 }))}
+            columns={[
+              { header: "Rank", render: (item) => item.rank },
+              { header: "Branch", render: (item) => item.row.branchName },
+              { header: "Students", render: (item) => formatCount(item.row.eligibleStudents) },
+              { header: "Expected", render: (item) => formatCount(item.row.expected) },
+              { header: "Submitted", render: (item) => formatCount(item.row.submitted) },
+              { header: "Absent", render: (item) => formatCount(item.row.absent) },
+              { header: "Missing", render: (item) => formatCount(item.row.missing) },
+              { header: "Completion", render: (item) => formatPercent(item.row.completionPercentage) },
+              { header: "Avg. total score", render: (item) => formatScore(item.row.averageTotalScore, 30) },
+              { header: "Avg. score", render: (item) => formatScore(item.row.averageScore, 5) },
+            ]}
+          />
+          <MrtPrintTable
+            title="Instrument performance"
+            rows={printInstruments.map((row, index) => ({ row, rank: index + 1 }))}
+            columns={[
+              { header: "Rank", render: (item) => item.rank },
+              { header: "Instrument", render: (item) => item.row.instrument },
+              { header: "Students", render: (item) => formatCount(item.row.eligibleStudents) },
+              { header: "Expected", render: (item) => formatCount(item.row.expected) },
+              { header: "Submitted", render: (item) => formatCount(item.row.submitted) },
+              { header: "Absent", render: (item) => formatCount(item.row.absent) },
+              { header: "Missing", render: (item) => formatCount(item.row.missing) },
+              { header: "Completion", render: (item) => formatPercent(item.row.completionPercentage) },
+              { header: "Avg. total score", render: (item) => formatScore(item.row.averageTotalScore, 30) },
+              { header: "Avg. score", render: (item) => formatScore(item.row.averageScore, 5) },
+            ]}
+          />
+          {data?.notes.length ? (
+            <MrtPrintTable
+              title="Calculation notes"
+              rows={data.notes}
+              columns={[{ header: "Note", render: (note) => note }]}
+            />
+          ) : null}
+          </>
+        )}
+      </div>
+    </div>
+    </>
   );
 }
 

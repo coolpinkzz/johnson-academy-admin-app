@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { BookOpen, ChevronDown, Clock, Loader2, Users } from "lucide-react";
-import { IClassByTeacher } from "@/types/class";
+import { getClassEnrolledCount, IClassByTeacher } from "@/types/class";
 
 interface ClassSelectProps {
   value: string;
@@ -13,10 +13,6 @@ interface ClassSelectProps {
   label?: string;
   disabled?: boolean;
   noTeacherSelected?: boolean;
-}
-
-function getStudentCount(classItem: IClassByTeacher): number {
-  return classItem.students?.length ?? classItem.studentsInClass?.length ?? 0;
 }
 
 function formatSchedule(classItem: IClassByTeacher): string | null {
@@ -31,7 +27,7 @@ function formatSchedule(classItem: IClassByTeacher): string | null {
 
 function ClassOptionDetails({ classItem }: { classItem: IClassByTeacher }) {
   const schedule = formatSchedule(classItem);
-  const studentCount = getStudentCount(classItem);
+  const studentCount = getClassEnrolledCount(classItem);
 
   return (
     <span className="flex min-w-0 flex-col gap-0.5">

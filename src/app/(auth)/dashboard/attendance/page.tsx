@@ -8,8 +8,10 @@ import { getStudentsByClass } from "@/services/student";
 import {
   markAttendanceAsPresent,
   markAttendanceAsAbsent,
+  getAttendanceByClass,
 } from "@/services/attendance";
 import { StudentInClass, UserResponse } from "@/types/user";
+import type { AttendanceEntityReference } from "@/types/attendance";
 import { Loader2, Calendar } from "lucide-react";
 import AttendanceCalendarModal from "@/components/modal/AttendanceCalendarModal";
 import { DatePicker } from "@/components/DatePicker";
@@ -17,9 +19,54 @@ import { TeacherSelect } from "@/components/TeacherSelect";
 import { ClassSelect } from "@/components/ClassSelect";
 import { formatDisplayDate } from "@/lib/utils";
 
+function toLocalDateString(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function shiftDate(date: string, days: number): string {
+  const shifted = new Date(`${date}T00:00:00`);
+  shifted.setDate(shifted.getDate() + days);
+  return toLocalDateString(shifted);
+}
+
+function countDatesInRange(
+  dates: string[],
+  dateFrom: string,
+  dateTo: string,
+): number {
+  return dates.filter((date) => {
+    const dateKey = date.slice(0, 10);
+    return dateKey >= dateFrom && dateKey <= dateTo;
+  }).length;
+}
+
+function getAttendanceReferenceId(reference: AttendanceEntityReference): string {
+  return typeof reference === "string"
+    ? reference
+    : (reference.id ?? reference._id ?? "");
+}
+
+function AttendanceStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl border border-gray-200 bg-white p-4 shadow-sm">
+      <p className="text-sm text-gray-500">{label}</p>
+      <p className="mt-1 text-2xl font-semibold tabular-nums text-gray-900">{value}</p>
+    </div>
+  );
+}
+
 export default function AttendancePage() {
   const [selectedDate, setSelectedDate] = useState(
-    new Date().toISOString().split("T")[0],
+    () => toLocalDateString(new Date()),
+  );
+  const [dateFrom, setDateFrom] = useState(() =>
+    shiftDate(toLocalDateString(new Date()), -29),
+  );
+  const [dateTo, setDateTo] = useState(() =>
+    toLocalDateString(new Date()),
   );
   const [selectedTeacherId, setSelectedTeacherId] = useState("");
   const [selectedClass, setSelectedClass] = useState("");
@@ -56,6 +103,16 @@ export default function AttendancePage() {
     queryKey: ["studentsByClass", selectedClassId],
     queryFn: () => getStudentsByClass(selectedClassId),
     enabled: !!selectedClassId && selectedClassId !== "",
+  });
+
+  const {
+    data: attendanceRecords,
+    isLoading: attendanceLoading,
+    error: attendanceError,
+  } = useQuery({
+    queryKey: ["attendance", selectedClassId],
+    queryFn: () => getAttendanceByClass(selectedClassId),
+    enabled: Boolean(selectedClassId),
   });
 
   // Mutation for marking attendance as present
@@ -151,12 +208,51 @@ export default function AttendancePage() {
     }
   };
 
-  const stats = {
-    total: classStudentsData?.length || 0,
-    present: 0, // Will be updated when attendance data is available
-    absent: 0, // Will be updated when attendance data is available
-    late: 0, // Not implemented in current API
-  };
+  const presentCount = (attendanceRecords ?? []).filter((record) =>
+    record.presentDates.some((date) => date.slice(0, 10) === selectedDate),
+  ).length;
+  const absentCount = (attendanceRecords ?? []).filter((record) =>
+    record.absentDates.some((date) => date.slice(0, 10) === selectedDate),
+  ).length;
+  const totalStudents = classStudentsData?.length ?? 0;
+  const markedCount = presentCount + absentCount;
+  const attendanceStatsLoading = attendanceLoading || classStudentsLoading;
+  const selectedTeacherName = teachersData?.results.find(
+    (teacher) => teacher.id === selectedTeacherId || teacher._id === selectedTeacherId,
+  )?.name;
+  const attendanceValue = (value: number) =>
+    attendanceStatsLoading ? "…" : attendanceError ? "—" : value.toLocaleString();
+  const validDateRange = dateFrom <= dateTo;
+  const rangeSummaries = (classStudentsData ?? []).map((student) => {
+    const record = (attendanceRecords ?? []).find(
+      (item) =>
+        getAttendanceReferenceId(item.studentId) === String(student.id) &&
+        getAttendanceReferenceId(item.classId) === String(selectedClassId),
+    );
+    const present = validDateRange
+      ? countDatesInRange(record?.presentDates ?? [], dateFrom, dateTo)
+      : 0;
+    const absent = validDateRange
+      ? countDatesInRange(record?.absentDates ?? [], dateFrom, dateTo)
+      : 0;
+    const marked = present + absent;
+    return {
+      studentId: student.id,
+      present,
+      absent,
+      marked,
+      attendanceRate: marked ? (present / marked) * 100 : null,
+    };
+  });
+  const rangePresent = rangeSummaries.reduce(
+    (total, student) => total + student.present,
+    0,
+  );
+  const rangeAbsent = rangeSummaries.reduce(
+    (total, student) => total + student.absent,
+    0,
+  );
+  const rangeMarked = rangePresent + rangeAbsent;
 
   return (
     <div className="p-6 space-y-6">
@@ -258,10 +354,10 @@ export default function AttendancePage() {
 
       {/* Filters */}
       <div className="bg-white p-6 rounded-lg shadow-sm border">
-        <div className="flex flex-col md:flex-row gap-4">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5">
           <div className="flex-1">
             <DatePicker
-              label="Date"
+              label="Date to mark"
               value={selectedDate}
               onChange={setSelectedDate}
             />
@@ -287,8 +383,105 @@ export default function AttendancePage() {
               noTeacherSelected={!selectedTeacherId}
             />
           </div>
+          <label className="text-sm font-medium text-gray-700">
+            Analysis from
+            <input
+              className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2"
+              type="date"
+              value={dateFrom}
+              max={dateTo}
+              onChange={(event) => setDateFrom(event.target.value)}
+            />
+          </label>
+          <label className="text-sm font-medium text-gray-700">
+            Analysis to
+            <input
+              className="mt-2 w-full rounded-md border border-gray-300 bg-white px-3 py-2"
+              type="date"
+              value={dateTo}
+              min={dateFrom}
+              max={toLocalDateString(new Date())}
+              onChange={(event) => setDateTo(event.target.value)}
+            />
+          </label>
         </div>
       </div>
+
+      {selectedClassId ? (
+        <section>
+          <h2 className="mb-1 text-lg font-semibold text-gray-900">
+            Attendance analysis · {formatDisplayDate(dateFrom)} –{" "}
+            {formatDisplayDate(dateTo)}
+          </h2>
+          <p className="mb-3 text-sm text-gray-600">
+            Counts reflect attendance marks recorded in this date range.
+            Attendance rate is based on marked days only; unmarked class days
+            are not included.
+          </p>
+          {!validDateRange ? (
+            <p className="mb-3 text-sm text-red-700" role="alert">
+              Start date must be on or before end date.
+            </p>
+          ) : null}
+          <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <AttendanceStat
+              label="Present marks in range"
+              value={attendanceStatsLoading ? "…" : rangePresent.toLocaleString()}
+            />
+            <AttendanceStat
+              label="Absent marks in range"
+              value={attendanceStatsLoading ? "…" : rangeAbsent.toLocaleString()}
+            />
+            <AttendanceStat
+              label="Total marks in range"
+              value={attendanceStatsLoading ? "…" : rangeMarked.toLocaleString()}
+            />
+            <AttendanceStat
+              label="Present rate (marked days)"
+              value={
+                attendanceStatsLoading
+                  ? "…"
+                  : rangeMarked
+                    ? `${((rangePresent / rangeMarked) * 100).toFixed(1)}%`
+                    : "—"
+              }
+            />
+          </div>
+          <h2 className="mb-3 text-lg font-semibold text-gray-900">
+            Daily attendance · {selectedTeacherName ? `${selectedTeacherName} · ` : ""}
+            {selectedClass} · {formatDisplayDate(selectedDate)}
+          </h2>
+          {attendanceError ? (
+            <p className="mb-3 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700" role="alert">
+              Couldn&apos;t load attendance progress for this class and date.
+            </p>
+          ) : null}
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+            <AttendanceStat
+              label="Attendance marked"
+              value={
+                attendanceStatsLoading
+                  ? "…"
+                  : attendanceError
+                    ? "—"
+                    : `${markedCount.toLocaleString()} / ${totalStudents.toLocaleString()}`
+              }
+            />
+            <AttendanceStat
+              label="Present"
+              value={attendanceValue(presentCount)}
+            />
+            <AttendanceStat
+              label="Absent"
+              value={attendanceValue(absentCount)}
+            />
+            <AttendanceStat
+              label="Not marked"
+              value={attendanceValue(Math.max(totalStudents - markedCount, 0))}
+            />
+          </div>
+        </section>
+      ) : null}
 
       {/* Students in Class Section */}
       {classStudentsData && (
@@ -315,6 +508,18 @@ export default function AttendancePage() {
                     Email
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Marked at
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Present (range)
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Absent (range)
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
+                    Rate (marked days)
+                  </th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Actions
                   </th>
                 </tr>
@@ -323,7 +528,7 @@ export default function AttendancePage() {
                 {classStudentsLoading ? (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={8}
                       className="px-6 py-4 text-center text-gray-500"
                     >
                       Loading students...
@@ -332,7 +537,7 @@ export default function AttendancePage() {
                 ) : classStudentsError ? (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={8}
                       className="px-6 py-4 text-center text-red-500"
                     >
                       Error loading students
@@ -341,7 +546,7 @@ export default function AttendancePage() {
                 ) : classStudentsData.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={8}
                       className="px-6 py-4 text-center text-gray-500"
                     >
                       No students found in this class
@@ -349,6 +554,19 @@ export default function AttendancePage() {
                   </tr>
                 ) : (
                   classStudentsData.map((student) => {
+                    const attendanceRecord = (attendanceRecords ?? []).find(
+                      (record) =>
+                        getAttendanceReferenceId(record.studentId) ===
+                          String(student.id) &&
+                        getAttendanceReferenceId(record.classId) ===
+                          String(selectedClassId),
+                    );
+                    const markingEntry = attendanceRecord?.markingHistory?.find(
+                      (entry) => entry.date.slice(0, 10) === selectedDate,
+                    );
+                    const rangeSummary = rangeSummaries.find(
+                      (summary) => summary.studentId === student.id,
+                    );
                     return (
                       <tr key={student.id} className="hover:bg-gray-50">
                         <td className="px-6 py-4 whitespace-nowrap">
@@ -382,6 +600,22 @@ export default function AttendancePage() {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                           {student.email}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                          {markingEntry
+                            ? new Date(markingEntry.markedAt).toLocaleString()
+                            : "Not marked"}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                          {rangeSummary?.present ?? 0}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                          {rangeSummary?.absent ?? 0}
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-700">
+                          {rangeSummary?.attendanceRate == null
+                            ? "—"
+                            : `${rangeSummary.attendanceRate.toFixed(1)}%`}
                         </td>
 
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">

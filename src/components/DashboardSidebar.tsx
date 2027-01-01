@@ -89,6 +89,16 @@ const sidebarItems: SidebarItem[] = [
     module: "attendance",
     href: MODULE_ROUTES.attendance,
     icon: <Clock className="h-4 w-4" />,
+    children: [
+      {
+        title: "Attendance Management",
+        href: MODULE_ROUTES.attendance,
+      },
+      {
+        title: "Teacher Update Tracking",
+        href: "/dashboard/attendance/tracking",
+      },
+    ],
   },
   {
     title: "Compensation",
@@ -108,8 +118,18 @@ const sidebarItems: SidebarItem[] = [
     href: MODULE_ROUTES["mrt-reporting"],
     icon: <BarChart3 className="h-4 w-4" />,
     children: [
-      { title: "MRT Dashboard", href: MODULE_ROUTES["mrt-reporting"] },
-      { title: "Leaderboard", href: `${MODULE_ROUTES["mrt-reporting"]}/leaderboard` },
+      {
+        title: "Overview",
+        href: "/dashboard/mrt-reporting",
+      },
+      {
+        title: "Teacher Inspection",
+        href: "/dashboard/mrt-reporting/inspection",
+      },
+      {
+        title: "Detailed Records",
+        href: "/dashboard/mrt-reporting/leaderboard",
+      },
     ],
   },
   {

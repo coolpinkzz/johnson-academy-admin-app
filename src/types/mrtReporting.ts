@@ -28,6 +28,10 @@ export interface MrtTeacherRow extends MrtMetricSnapshot {
   teacherId: string;
   teacherName: string;
   branches: { branch: string; branchName: string }[];
+  mrtOnTime: number;
+  mrtLate: number;
+  mrtOnTimeRate: number | null;
+  lastMrtSubmittedAt: string | null;
 }
 
 export interface MrtMonthRow extends MrtReportCounts {

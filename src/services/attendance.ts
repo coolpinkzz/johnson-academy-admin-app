@@ -5,6 +5,7 @@ import {
   AttendanceData,
   AttendanceResponse,
   MarkAttendanceResponse,
+  StudentAttendance,
 } from "@/types/attendance";
 
 /**
@@ -109,6 +110,25 @@ export const getStudentAttendance = async (
     return response as unknown as AttendanceResponse;
   } catch (error) {
     console.error("Error fetching student attendance details:", error);
+    throw error;
+  }
+};
+
+export const getAttendanceByClass = async (classId: string): Promise<StudentAttendance[]> => {
+  try {
+    const response: ServerResponse<StudentAttendance[]> = await client(
+      `/student-attendance/class/${classId}`,
+      {
+        method: "GET",
+        headers: {
+          Authorization: `Bearer ${AuthService.getAccessToken()}`,
+        },
+      }
+    );
+
+    return response as unknown as StudentAttendance[];
+  } catch (error) {
+    console.error("Error fetching class attendance details:", error);
     throw error;
   }
 };

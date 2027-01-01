@@ -175,7 +175,24 @@ export function getClassEnrolledCount(klass: Partial<IClass>): number {
   if (typeof klass.enrolledCount === "number") {
     return klass.enrolledCount;
   }
-  return klass.studentsInClass?.length ?? klass.students?.length ?? 0;
+
+  const studentsInClassIds = new Set(
+    (klass.studentsInClass ?? [])
+      .map((entry) => entry.user?._id || entry.user?.id)
+      .filter(Boolean),
+  );
+  if (studentsInClassIds.size > 0) {
+    return studentsInClassIds.size;
+  }
+
+  const studentIds = new Set(
+    (klass.students ?? [])
+      .map((student) =>
+        typeof student === "string" ? student : student._id || student.id,
+      )
+      .filter(Boolean),
+  );
+  return studentIds.size;
 }
 
 export function resolveCourseRefId(

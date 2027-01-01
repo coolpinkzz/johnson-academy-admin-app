@@ -34,6 +34,63 @@ export function formatPercent(value: number | null | undefined): string {
   return `${value.toFixed(1)}%`;
 }
 
+export function submissionRate(submitted: number, expected: number): number | null {
+  if (expected <= 0) return null;
+  return Math.round((submitted / expected) * 1000) / 10;
+}
+
+export function fairSubmissionScore(submitted: number, expected: number): number | null {
+  if (expected <= 0) return null;
+  const confidence = 1.96;
+  const confidenceSquared = confidence * confidence;
+  const rate = submitted / expected;
+  const denominator = 1 + confidenceSquared / expected;
+  const center = rate + confidenceSquared / (2 * expected);
+  const margin =
+    confidence *
+    Math.sqrt((rate * (1 - rate) + confidenceSquared / (4 * expected)) / expected);
+
+  return ((center - margin) / denominator) * 100;
+}
+
+type SubmissionMetrics = {
+  submitted: number;
+  expected: number;
+  eligibleStudents: number;
+};
+
+export function sortBySubmissionRate<T extends SubmissionMetrics>(
+  rows: T[],
+  getName: (row: T) => string,
+): T[] {
+  return [...rows].sort((left, right) => {
+    const leftRate = left.expected > 0 ? left.submitted / left.expected : null;
+    const rightRate = right.expected > 0 ? right.submitted / right.expected : null;
+    if (leftRate == null && rightRate != null) return 1;
+    if (rightRate == null && leftRate != null) return -1;
+    if (leftRate != null && rightRate != null && leftRate !== rightRate) return rightRate - leftRate;
+    return right.eligibleStudents - left.eligibleStudents || getName(left).localeCompare(getName(right));
+  });
+}
+
+export function sortByFairSubmissionScore<T extends SubmissionMetrics>(
+  rows: T[],
+  getName: (row: T) => string,
+): T[] {
+  return [...rows].sort((left, right) => {
+    const leftScore = fairSubmissionScore(left.submitted, left.expected) ?? Number.NEGATIVE_INFINITY;
+    const rightScore = fairSubmissionScore(right.submitted, right.expected) ?? Number.NEGATIVE_INFINITY;
+    if (leftScore === Number.NEGATIVE_INFINITY && rightScore !== Number.NEGATIVE_INFINITY) return 1;
+    if (rightScore === Number.NEGATIVE_INFINITY && leftScore !== Number.NEGATIVE_INFINITY) return -1;
+    if (leftScore !== rightScore) return rightScore - leftScore;
+    return (
+      right.eligibleStudents - left.eligibleStudents ||
+      right.submitted - left.submitted ||
+      getName(left).localeCompare(getName(right))
+    );
+  });
+}
+
 export function formatCount(value: number): string {
   return new Intl.NumberFormat("en-IN").format(value);
 }

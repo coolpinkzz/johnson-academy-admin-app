@@ -1,5 +1,6 @@
 "use client";
 
+import { Printer } from "lucide-react";
 import type { MrtDashboardParams, MrtFilterOptions } from "@/types/mrtReporting";
 import { currentReportingMonth, monthLabel } from "./format";
 
@@ -57,12 +58,16 @@ export function MrtFilters({
   errorMessage,
   onChange,
   onReset,
+  onPrint,
+  printDisabled = false,
 }: {
   values: MrtFilterValues;
   options?: MrtFilterOptions;
   errorMessage?: string;
   onChange: (values: MrtFilterValues) => void;
   onReset: () => void;
+  onPrint: () => void;
+  printDisabled?: boolean;
 }) {
   const monthOptions = options?.months ?? [];
   const monthChoices =
@@ -79,9 +84,24 @@ export function MrtFilters({
             Pick one reporting month. A report is expected once per student, class, and course.
           </p>
         </div>
-        <button type="button" onClick={onReset} className="text-sm font-medium text-blue-700 hover:underline">
-          Reset
-        </button>
+        <div className="flex items-center gap-3">
+          <button
+            type="button"
+            onClick={onPrint}
+            disabled={printDisabled}
+            className="inline-flex items-center gap-2 rounded-lg bg-blue-700 px-3 py-2 text-sm font-medium text-white hover:bg-blue-800 disabled:cursor-wait disabled:opacity-60"
+          >
+            <Printer className="h-4 w-4" />
+            Print / Save as PDF
+          </button>
+          <button
+            type="button"
+            onClick={onReset}
+            className="text-sm font-medium text-blue-700 hover:underline"
+          >
+            Reset
+          </button>
+        </div>
       </div>
       {errorMessage ? (
         <p className="mb-3 text-sm text-red-700" role="alert">

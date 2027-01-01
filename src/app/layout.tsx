@@ -35,9 +35,9 @@ export default function RootLayout({
         className={`${geistSans.variable} ${geistMono.variable} antialiased`}
       >
         <Providers>
-          <div className="flex h-screen bg-gray-50">
+          <div className="flex h-screen bg-gray-50 print:block print:h-auto print:bg-white">
             <ModalContainer />
-            <div className="flex-1 flex flex-col overflow-y-auto">
+            <div className="flex-1 flex flex-col overflow-y-auto print:block print:h-auto print:overflow-visible">
               {children}
             </div>
           </div>

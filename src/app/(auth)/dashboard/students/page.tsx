@@ -29,6 +29,7 @@ import { toast } from "react-toastify";
 import { StudentFilters } from "@/components/students/StudentFilters";
 import { useDebouncedValue } from "@/hooks/use-debounced-value";
 import { useStudentFilters } from "@/hooks/use-student-filters";
+import { getApiErrorMessage } from "@/lib/api-error";
 import {
   ACCOUNT_STATUS_LABELS,
   FEE_PROFILE_STATUS_LABELS,
@@ -82,6 +83,7 @@ const StudentsPageContent = () => {
     fetchNextPage,
     hasNextPage,
     isFetchingNextPage,
+    refetch: refetchList,
   } = useStudentsInfiniteQuery({
     enabled: !activeSearch,
     pageSize: PAGE_SIZE,
@@ -90,7 +92,11 @@ const StudentsPageContent = () => {
     ...(feeStatusFilter ? { feeStatus: feeStatusFilter } : {}),
   });
 
-  const { data: counts } = useStudentCounts({
+  const {
+    data: counts,
+    isError: isCountsError,
+    refetch: refetchStudentCounts,
+  } = useStudentCounts({
     search: activeSearch,
     ...(selectedBranch ? { branch: selectedBranch } : {}),
     ...(isActiveFilter != null ? { isActive: isActiveFilter } : {}),
@@ -102,6 +108,7 @@ const StudentsPageContent = () => {
     data: searchData,
     isLoading: isSearching,
     error: searchError,
+    refetch: refetchSearch,
   } = useQuery<UserResponse>({
     queryKey: [
       "students",
@@ -121,6 +128,7 @@ const StudentsPageContent = () => {
   });
 
   const isSearchMode = activeSearch.length > 0;
+  const refetchStudents = isSearchMode ? refetchSearch : refetchList;
   const students: UserResponse | undefined = isSearchMode
     ? searchData
     : infiniteData
@@ -260,6 +268,10 @@ const StudentsPageContent = () => {
             counts={counts}
             selectedBranch={selectedBranch}
             onBranchChange={setSelectedBranch}
+            isError={isCountsError}
+            onRetry={() => {
+              void refetchStudentCounts();
+            }}
             className="mb-6"
           />
 
@@ -362,13 +374,16 @@ const StudentsPageContent = () => {
                     Failed to load students
                   </p>
                   <p className="text-gray-500 mb-4">
-                    Please try refreshing the page
+                    {getApiErrorMessage(
+                      error,
+                      "Unable to load students data. Please try again.",
+                    )}
                   </p>
                   <button
-                    onClick={() => window.location.reload()}
+                    onClick={() => void refetchStudents()}
                     className="px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
                   >
-                    Refresh Page
+                    Retry
                   </button>
                 </div>
               ) : !students?.results || students.results.length === 0 ? (
