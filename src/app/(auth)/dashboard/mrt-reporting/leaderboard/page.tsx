@@ -1,12 +1,12 @@
 "use client";
 
 import ProtectedRoute from "@/components/ProtectedRoute";
-import { MrtLeaderboardPage } from "@/components/mrt-reporting/MrtLeaderboardPage";
+import { MrtReportingWorkspace } from "@/components/mrt-reporting/MrtReportingWorkspace";
 
 export default function MrtLeaderboardRoute() {
   return (
     <ProtectedRoute>
-      <MrtLeaderboardPage />
+      <MrtReportingWorkspace initialView="records" />
     </ProtectedRoute>
   );
 }

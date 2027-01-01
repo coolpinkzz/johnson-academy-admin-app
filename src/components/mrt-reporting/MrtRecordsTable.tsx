@@ -84,7 +84,10 @@ export function MrtRecordsTable({
   onPage,
 }: MrtRecordsTableProps) {
   return (
-    <section id="mrt-records" className="rounded-xl border border-gray-200 bg-white shadow-sm">
+    <section
+      id="mrt-records"
+      className="rounded-xl border border-gray-200 bg-white shadow-sm print:rounded-none print:border-0 print:shadow-none"
+    >
       <div className="flex flex-col gap-4 border-b px-4 py-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="text-base font-semibold text-gray-900">Detailed reports</h2>
@@ -125,8 +128,8 @@ export function MrtRecordsTable({
           {errorMessage}
         </p>
       ) : (
-        <div className="overflow-x-auto">
-          <table className="min-w-full text-sm">
+        <div className="overflow-x-auto print:overflow-visible">
+          <table className="min-w-full text-sm print:text-xs">
             <thead className="bg-gray-50 text-left text-xs uppercase tracking-wide text-gray-500">
               <tr>
                 {COLUMNS.map((column) => {

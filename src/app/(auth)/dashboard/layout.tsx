@@ -7,9 +7,13 @@ import ProtectedRoute from "@/components/ProtectedRoute";
 const DashboardLayout = ({ children }: { children: React.ReactNode }) => {
   return (
     <ProtectedRoute enforceRoleAccess>
-      <div className="flex h-screen bg-gray-50">
-        <DashboardSidebar />
-        <div className="flex-1 flex flex-col overflow-y-auto">{children}</div>
+      <div className="flex h-screen bg-gray-50 print:block print:h-auto print:bg-white">
+        <div className="print:hidden">
+          <DashboardSidebar />
+        </div>
+        <div className="flex-1 flex flex-col overflow-y-auto print:block print:h-auto print:overflow-visible">
+          {children}
+        </div>
       </div>
     </ProtectedRoute>
   );

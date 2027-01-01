@@ -19,6 +19,8 @@ interface StudentBranchCountCardsProps {
   counts: StudentCounts | undefined;
   selectedBranch: StudentBranch | null;
   onBranchChange: (branch: StudentBranch | null) => void;
+  isError: boolean;
+  onRetry: () => void;
   className?: string;
 }
 
@@ -40,6 +42,8 @@ export function StudentBranchCountCards({
   counts,
   selectedBranch,
   onBranchChange,
+  isError,
+  onRetry,
   className,
 }: StudentBranchCountCardsProps) {
   const { user } = useAuth();
@@ -57,32 +61,45 @@ export function StudentBranchCountCards({
   };
 
   return (
-    <div
-      className={cn(
-        "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4",
-        className,
-      )}
-    >
-      <StatCountCard
-        label="Total students"
-        count={counts?.totalAllBranches}
-        isLoading={counts === undefined}
-        active={selectedBranch === null}
-        tone="blue"
-        onClick={() => handleSelect(null)}
-      />
-
-      {visibleBranches.map((branch) => (
+    <>
+      {isError ? (
+        <div
+          className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-800"
+          role="alert"
+        >
+          <span>Student counts could not be loaded. Check the API connection and retry.</span>
+          <button type="button" onClick={onRetry} className="font-semibold underline">
+            Retry
+          </button>
+        </div>
+      ) : null}
+      <div
+        className={cn(
+          "grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4",
+          className,
+        )}
+      >
         <StatCountCard
-          key={branch}
-          label={`Branch ${branch}`}
-          count={counts ? (counts.byBranch[branch] ?? 0) : undefined}
-          isLoading={counts === undefined}
-          active={selectedBranch === branch}
-          tone={BRANCH_TONES[branch]}
-          onClick={() => handleSelect(branch)}
+          label="Total students"
+          count={counts?.totalAllBranches}
+          isLoading={counts === undefined && !isError}
+          active={selectedBranch === null}
+          tone="blue"
+          onClick={() => handleSelect(null)}
         />
-      ))}
-    </div>
+
+        {visibleBranches.map((branch) => (
+          <StatCountCard
+            key={branch}
+            label={`Branch ${branch}`}
+            count={counts ? (counts.byBranch[branch] ?? 0) : undefined}
+            isLoading={counts === undefined && !isError}
+            active={selectedBranch === branch}
+            tone={BRANCH_TONES[branch]}
+            onClick={() => handleSelect(branch)}
+          />
+        ))}
+      </div>
+    </>
   );
 }

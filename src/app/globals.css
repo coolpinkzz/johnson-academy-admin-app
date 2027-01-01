@@ -97,3 +97,327 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 }
+
+.mrt-print-only {
+  display: none;
+}
+
+.mrt-print-preview-open::before {
+  position: fixed;
+  z-index: 40;
+  inset: 0;
+  content: "";
+  background: #d1d5db;
+}
+
+.mrt-print-preview-open > main {
+  position: fixed;
+  z-index: 41;
+  inset: 56px 360px 0 0;
+  overflow: auto;
+  padding: 24px;
+  background: #d1d5db;
+}
+
+.mrt-print-preview-open > header:not(.mrt-print-preview-toolbar),
+.mrt-print-preview-open .mrt-screen-only {
+  display: none !important;
+}
+
+.mrt-print-preview-open .mrt-print-only {
+  display: block !important;
+}
+
+.mrt-print-preview-toolbar {
+  position: fixed;
+  z-index: 50;
+  inset: 0 0 auto;
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 20px;
+  background: #374151;
+  color: #fff;
+}
+
+.mrt-print-preview-toolbar h2 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.mrt-print-preview-toolbar p {
+  margin-top: 2px;
+  color: #d1d5db;
+  font-size: 12px;
+}
+
+.mrt-print-preview-toolbar-button,
+.mrt-print-preview-close {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid #6b7280;
+  border-radius: 6px;
+  padding: 0 12px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.mrt-print-preview-toolbar-button:hover,
+.mrt-print-preview-close:hover {
+  background: #4b5563;
+}
+
+.mrt-print-preview-print-button {
+  border-color: #2563eb;
+  background: #2563eb;
+}
+
+.mrt-print-preview-print-button:hover {
+  background: #1d4ed8;
+}
+
+.mrt-print-preview-close {
+  display: none;
+  width: 36px;
+  padding: 0;
+}
+
+.mrt-print-preview-settings {
+  position: fixed;
+  z-index: 50;
+  inset: 56px 0 0 auto;
+  width: 360px;
+  overflow: auto;
+  border-left: 1px solid #d1d5db;
+  padding: 20px 16px;
+  background: #fff;
+  box-shadow: -2px 0 8px rgb(15 23 42 / 8%);
+}
+
+.mrt-print-preview-field {
+  display: block;
+  margin-bottom: 20px;
+  color: #6b7280;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.mrt-print-preview-field legend {
+  padding: 0;
+}
+
+.mrt-print-preview-note {
+  margin-top: 24px;
+  border-top: 1px solid #e5e7eb;
+  padding-top: 16px;
+  color: #6b7280;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.mrt-print-preview-note p + p {
+  margin-top: 8px;
+}
+
+.mrt-print-preview-open .mrt-print-root {
+  zoom: var(--mrt-preview-paper-scale, 1);
+  box-sizing: border-box;
+  width: var(--mrt-page-width);
+  max-width: none;
+  min-height: var(--mrt-page-height);
+  margin: 0 auto 24px;
+  border: 1px solid #cbd5e1;
+  padding: var(--mrt-page-margin);
+  background: #fff;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    transparent 0,
+    transparent calc(var(--mrt-page-height-px) - 2px),
+    #93c5fd calc(var(--mrt-page-height-px) - 2px),
+    #93c5fd var(--mrt-page-height-px)
+  );
+  box-shadow: 0 2px 10px rgb(15 23 42 / 18%);
+}
+
+.mrt-print-content {
+  width: 100%;
+  zoom: var(--mrt-print-scale, 1);
+}
+
+.mrt-print-status {
+  display: inline-block;
+  border-radius: 9999px;
+  padding: 1px 6px;
+  font-size: 7pt;
+  font-weight: 600;
+}
+
+.mrt-print-status-submitted {
+  background: #d1fae5;
+  color: #065f46;
+}
+
+.mrt-print-status-absent {
+  background: #e2e8f0;
+  color: #334155;
+}
+
+.mrt-print-status-missing {
+  background: #fef3c7;
+  color: #92400e;
+}
+
+@media print {
+  @page {
+    margin: 8mm;
+  }
+
+  html,
+  body {
+    height: auto !important;
+    overflow: visible !important;
+    background: white !important;
+  }
+
+  .mrt-screen-only {
+    display: none !important;
+  }
+
+  .mrt-print-preview-open::before {
+    display: none !important;
+  }
+
+  .mrt-print-preview-toolbar,
+  .mrt-print-preview-settings {
+    display: none !important;
+  }
+
+  .mrt-print-preview-open > main {
+    position: static;
+    inset: auto;
+    overflow: visible;
+    padding: 0;
+    background: white;
+  }
+
+  .mrt-print-only {
+    display: block !important;
+  }
+
+  .mrt-print-root {
+    zoom: 1 !important;
+    box-sizing: border-box;
+    width: 100% !important;
+    max-width: none !important;
+    min-height: 0 !important;
+    margin: 0 !important;
+    border: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+    color: #111827;
+    font-family: Arial, sans-serif;
+    font-size: 8pt;
+    background-color: #fff !important;
+    background-image: none !important;
+    box-shadow: none !important;
+  }
+
+  .mrt-print-content {
+    zoom: var(--mrt-print-scale, 1);
+  }
+
+  .mrt-print-heading {
+    margin-bottom: 5mm;
+  }
+
+  .mrt-print-heading h1 {
+    margin: 0;
+    font-size: 16pt;
+    font-weight: 700;
+  }
+
+  .mrt-print-heading p {
+    margin: 1mm 0 0;
+    color: #4b5563;
+    font-size: 9pt;
+  }
+
+  .mrt-print-section {
+    margin: 0 0 5mm;
+    break-inside: auto;
+    page-break-inside: auto;
+  }
+
+  .mrt-print-section h2 {
+    margin: 0 0 2mm;
+    font-size: 10pt;
+    font-weight: 700;
+    break-after: avoid-page;
+    page-break-after: avoid;
+  }
+
+  .mrt-print-table {
+    width: 100%;
+    table-layout: fixed;
+    border-collapse: collapse;
+    font-size: 7.5pt;
+  }
+
+  .mrt-print-table thead {
+    display: table-header-group;
+  }
+
+  .mrt-print-table tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .mrt-print-table th,
+  .mrt-print-table td {
+    border: 0.5pt solid #9ca3af;
+    padding: 1.2mm 1.5mm;
+    text-align: left;
+    vertical-align: top;
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+    word-break: normal;
+  }
+
+  .mrt-print-table tbody tr:nth-child(even) td {
+    background: #f8fafc;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .mrt-print-table th {
+    background: #e5e7eb !important;
+    color: #111827;
+    font-weight: 700;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .mrt-print-status {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .mrt-print-summary {
+    display: grid;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 2mm;
+    margin-bottom: 4mm;
+  }
+
+  .mrt-print-summary > div {
+    border: 0.5pt solid #9ca3af;
+    padding: 2mm;
+    break-inside: avoid;
+  }
+}
